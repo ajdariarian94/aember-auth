@@ -5,7 +5,7 @@ Guidance for AI coding agents working in **aember-auth**.
 ## What this is
 
 A C++23 service in an aember LXC container: the device's identity towards
-aember-fleet (see README.md). Same layout and CLI as aember-stats and
+aember-fleet (README.md: what it does, auth.json). Same layout and CLI as aember-stats and
 aember-monitor: `aember-cli/run.py` runs aember-build-helper's shared
 `project-cli/` and only sets what differs (
 `TESTS = "sdk"`, `RESOURCES_VERSION = "0.1.16"`, the first release whose
@@ -26,6 +26,27 @@ fuzz/                  libFuzzer targets (host clang build, ASan + UBSan),
 aember-container.json  the container (binds, restart policy)
 tools/aember-build-helper  submodule: packs the container
 ```
+
+## Socket protocol
+
+`/run/aember-auth/auth.sock`, one JSON line per connection:
+
+```
+{"op": "status"}
+  -> {"ok": true, "enrolled": true, "device_id": "...", "server": "..."}
+{"op": "request", "method": "GET", "path": "/api/v1/device/desired"}
+  -> {"ok": true, "status": 200, "content_type": "application/json"}
+     then the response body until the connection closes
+```
+
+Errors are `{"ok": false, "error": "..."}`. Only `/api/v1/device/...`
+paths are forwarded.
+
+auth.json's optional `connect`: an address to connect to while the
+certificate is still checked against the name in `server` (QEMU reaches its
+host at 10.0.2.2). The container binds `/etc/aember/auth` (read-only),
+`/var/lib/aember-auth` (device.key 0600, device.json) and
+`/run/aember-auth` (`aember-container.json`).
 
 ## Rules
 
