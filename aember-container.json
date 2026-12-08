@@ -2,6 +2,7 @@
   "name": "aember-auth",
   "command": ["/usr/bin/aember-auth"],
   "network": "host",
+  "services": ["aember-netd"],
   "restart_policy": "always",
   "max_restart_attempts": 0,
   "restart_delay": 5,

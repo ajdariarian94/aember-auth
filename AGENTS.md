@@ -29,6 +29,10 @@ tools/aember-build-helper  submodule: packs the container
 
 ## Rules
 
+- Releases: push a `v*` tag; `.github/workflows/release.yml` (aember-build-helper's
+  reusable `release-container.yml`) builds every aember target, signs each
+  `.aember` with the `AEMBER_SIGNING_KEY` secret (the release key aember's
+  boards trust) and publishes `<name>-<arch>.aember`.
 - The device key never leaves this process: no API returns it, the socket
   only forwards requests. Keep it that way.
 - The socket forwards only `/api/v1/device/` paths (no `..`): a local
