@@ -11,11 +11,11 @@
   "compression": "xz",
   "lxc": [
     "# The device key and enrollment: /var/lib/aember-auth on the device (kept across updates of this container), only here",
-    "lxc.hook.pre-start = /bin/sh -c \"mkdir -p /var/lib/aember-auth /run/aember-auth && chmod 700 /var/lib/aember-auth\"",
     "lxc.mount.entry = /var/lib/aember-auth var/lib/aember-auth none bind,create=dir 0 0",
     "# auth.json and the fleet's CA certificate: /etc/aember/auth on the device (the board's overlay), read-only",
     "lxc.mount.entry = /etc/aember/auth etc/aember-auth none bind,ro,create=dir 0 0",
     "# The socket local services (aember-fleet's agent) reach the fleet through",
     "lxc.mount.entry = /run/aember-auth run/aember-auth none bind,create=dir 0 0"
-  ]
+  ],
+  "host_dirs": [{"path": "/var/lib/aember-auth", "mode": "0700"}, "/run/aember-auth"]
 }
