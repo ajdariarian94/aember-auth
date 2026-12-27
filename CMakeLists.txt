@@ -20,7 +20,7 @@ add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wpedantic;-Werror>
 include(cmake/backends.cmake)
 find_package(nlohmann_json 3 REQUIRED)
 
-add_library(aember-auth-lib STATIC src/base64.cpp src/device-key.cpp
+add_library(aember-auth-lib STATIC src/base64.cpp src/claim-code.cpp src/device-key.cpp
                                    src/http.cpp src/fleet-client.cpp src/server.cpp
                                    ${AEMBER_AUTH_TLS_SOURCE})
 target_include_directories(aember-auth-lib PUBLIC include)

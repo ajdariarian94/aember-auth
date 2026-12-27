@@ -15,6 +15,7 @@
 
 #include "check.h"
 #include <aember-auth/base64.h>
+#include <aember-auth/claim-code.h>
 #include <aember-auth/fleet-client.h>
 #include <aember-auth/server.h>
 
@@ -51,6 +52,8 @@ class FakeFleet {
   std::atomic<bool> reject_tokens{false};
   std::atomic<bool> text_expiry{false};       // "expires_in" as a string
   std::atomic<bool> broken_challenge{false};  // 500, not UTF-8
+  std::string unclaimed_key;                  // enrolled without a token
+  std::atomic<bool> claimed{false};           // ... and claimed by an admin
 
  private:
   void Loop(const std::stop_token& st) {
@@ -95,7 +98,10 @@ class FakeFleet {
     std::string out;
     if (path == "/api/v1/enroll") {
       ++enrolls;
-      if (j.value("join_token", "") != "join-123") {
+      if (!j.contains("join_token")) {  // waits to be claimed
+        unclaimed_key = j.value("public_key", "");
+        out = R"({"device_id":"dev-2","claimed":false})";
+      } else if (j.value("join_token", "") != "join-123") {
         status = 403;
         out = R"({"detail":"bad join token"})";
       } else {
@@ -110,7 +116,8 @@ class FakeFleet {
         out = R"({"nonce":"n0nce"})";
       }
     } else if (path == "/api/v1/auth/token") {
-      const auto pub = Base64Decode(public_key);
+      const bool second = j.value("device_id", "") == "dev-2";
+      const auto pub = Base64Decode(second ? unclaimed_key : public_key);
       const auto sig = Base64Decode(j.value("signature", ""));
       const auto msg =
           ChallengeMessage(j.value("device_id", ""), j.value("nonce", ""));
@@ -128,6 +135,9 @@ class FakeFleet {
               s)) {
         status = 401;
         out = R"({"detail":"bad signature"})";
+      } else if (second && !claimed) {
+        status = 403;
+        out = R"({"detail":"unclaimed"})";
       } else {
         ++logins;
         out = R"({"token":"tok-)" + std::to_string(logins.load()) +
@@ -263,6 +273,39 @@ int main() {
     if (!e) CHECK(e.error().find("403") != std::string::npos);
   }
 
+  // The claim code: the same vector as aember-fleet's server tests.
+  {
+    DeviceKey::PublicKey counting{};
+    for (std::size_t i = 0; i < counting.size(); ++i) {
+      counting[i] = static_cast<std::uint8_t>(i);
+    }
+    CHECK_EQ(ClaimCode(counting), std::string{"7I3R-DQA4"});
+    CHECK_EQ(client.ClaimCode(), ClaimCode(key->Public()));
+  }
+  CHECK(client.ClaimState() == FleetClient::Claim::kClaimed);
+
+  // No join token: enrolled unclaimed, logins refused until claimed.
+  {
+    const std::string other = std::string{dir} + "/unclaimed";
+    auto c3 = *config;
+    c3.state_dir = other;
+    c3.join_token.clear();
+    FleetClient waiting{c3,
+                        *DeviceKey::LoadOrCreate(other + "/device.key"),
+                        HttpClient{*ParseUrl(config->server), ""}};
+    CHECK(waiting.ClaimState() == FleetClient::Claim::kUnknown);
+    CHECK(waiting.Enroll().has_value());
+    CHECK_EQ(waiting.DeviceId(), std::string{"dev-2"});
+    auto t = waiting.Token();
+    CHECK(!t.has_value());
+    if (!t) { CHECK(t.error().find(waiting.ClaimCode()) != std::string::npos); }
+    CHECK(waiting.ClaimState() == FleetClient::Claim::kUnclaimed);
+    fleet.claimed = true;  // the admin: aember-fleet claim <code>
+    t = waiting.Token();
+    CHECK(t.has_value());
+    CHECK(waiting.ClaimState() == FleetClient::Claim::kClaimed);
+  }
+
   // The local socket.
   const std::string sock = std::string{dir} + "/run/auth.sock";
   AuthServer server{client, sock};
@@ -271,6 +314,8 @@ int main() {
 
   auto [status, rest] = Ask(sock, {{"op", "status"}});
   CHECK(status["ok"] == true && status["enrolled"] == true);
+  CHECK(status["claimed"] == true);
+  CHECK_EQ(status["claim_code"].get<std::string>(), client.ClaimCode());
   CHECK_EQ(status["device_id"].get<std::string>(), std::string{"dev-1"});
 
   auto [head, body] = Ask(sock,

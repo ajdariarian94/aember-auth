@@ -9,9 +9,8 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-#include <aember-auth/http.h>
-
 #include "tls.h"
+#include <aember-auth/http.h>
 
 namespace aember::auth {
 

@@ -16,6 +16,19 @@ namespace aember::auth {
 
 namespace {
 
+/// "claimed" in the status: true, false, or null before a login answered.
+nlohmann::json ClaimJson(FleetClient::Claim claim) {
+  switch (claim) {
+    case FleetClient::Claim::kClaimed:
+      return true;
+    case FleetClient::Claim::kUnclaimed:
+      return false;
+    case FleetClient::Claim::kUnknown:
+      break;
+  }
+  return nullptr;
+}
+
 bool SendAll(int fd, std::string_view data) {
   while (!data.empty()) {
     const ssize_t n = ::send(fd, data.data(), data.size(), MSG_NOSIGNAL);
@@ -80,6 +93,8 @@ void HandleConnection(int fd, FleetClient& fleet) {
     SendLine(fd,
              {{"ok", true},
               {"enrolled", fleet.Enrolled()},
+              {"claimed", ClaimJson(fleet.ClaimState())},
+              {"claim_code", fleet.ClaimCode()},
               {"device_id", fleet.DeviceId()},
               {"server", fleet.config().server}});
   } else if (op == "request") {

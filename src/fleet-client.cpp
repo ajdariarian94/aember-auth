@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <aember-auth/base64.h>
+#include <aember-auth/claim-code.h>
 #include <aember-auth/fleet-client.h>
 
 namespace aember::auth {
@@ -94,6 +95,15 @@ bool FleetClient::Enrolled() const {
   return !device_id_.empty();
 }
 
+FleetClient::Claim FleetClient::ClaimState() const {
+  std::lock_guard lock{mutex_};
+  return claim_;
+}
+
+std::string FleetClient::ClaimCode() const {
+  return aember::auth::ClaimCode(key_.Public());
+}
+
 std::string FleetClient::DeviceId() const {
   std::lock_guard lock{mutex_};
   return device_id_;
@@ -118,15 +128,14 @@ std::expected<nlohmann::json, std::string> FleetClient::PostJson(
 
 std::expected<void, std::string> FleetClient::Enroll() {
   if (Enrolled()) return {};
-  if (config_.join_token.empty()) {
-    return std::unexpected("not enrolled and no join_token in auth.json");
-  }
   const auto& pub = key_.Public();
-  auto j = PostJson("/api/v1/enroll",
-                    {{"join_token", config_.join_token},
-                     {"public_key", Base64Encode(pub)},
-                     {"name", config_.name},
-                     {"info", {{"arch", Arch()}, {"hostname", Hostname()}}}});
+  nlohmann::json body{{"public_key", Base64Encode(pub)},
+                      {"name", config_.name},
+                      {"info", {{"arch", Arch()}, {"hostname", Hostname()}}}};
+  // No join token: the fleet keeps the device unclaimed until an admin
+  // claims its code.
+  if (!config_.join_token.empty()) body["join_token"] = config_.join_token;
+  auto j = PostJson("/api/v1/enroll", body);
   if (!j) return std::unexpected(j.error());
   const auto id = StringField(*j, "device_id");
   if (!id) return std::unexpected("enroll: no device_id in the answer");
@@ -168,7 +177,15 @@ std::expected<std::string, std::string> FleetClient::Token() {
   auto token = PostJson(
       "/api/v1/auth/token",
       {{"device_id", id}, {"nonce", *nonce}, {"signature", Base64Encode(sig)}});
-  if (!token) return std::unexpected(token.error());
+  if (!token) {
+    if (token.error().ends_with("403: \"unclaimed\"")) {
+      std::lock_guard lock{mutex_};
+      claim_ = Claim::kUnclaimed;
+      return std::unexpected("waiting to be claimed (code " + ClaimCode() +
+                             ")");
+    }
+    return std::unexpected(token.error());
+  }
   auto value = StringField(*token, "token");
   if (!value) return std::unexpected("token: no token in the answer");
   // Any lifetime the server gives, within a day; 300 s if it gives none.
@@ -180,6 +197,7 @@ std::expected<std::string, std::string> FleetClient::Token() {
                          std::int64_t{86400});
   }
   std::lock_guard lock{mutex_};
+  claim_ = Claim::kClaimed;
   token_ = std::move(*value);
   token_expiry_ =
       std::chrono::steady_clock::now() + std::chrono::seconds{seconds};
