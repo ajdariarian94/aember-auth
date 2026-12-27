@@ -18,6 +18,8 @@
 
 namespace {
 
+constexpr int kClaimPoll = 15;  // s between logins while unclaimed
+
 std::atomic<bool> g_stop{false};
 
 void OnSignal(int) {
@@ -86,6 +88,10 @@ int main(int argc, char** argv) {
       std::cerr << "aember-auth: enroll: " << r.error() << " (retry in "
                 << backoff.count() << " s)\n";
     } else if (auto t = fleet.Token(); !t) {
+      if (fleet.ClaimState() == FleetClient::Claim::kUnclaimed) {
+        // Waiting for an admin: ask often, so a claim takes effect soon.
+        backoff = std::chrono::seconds{kClaimPoll};
+      }
       std::cerr << "aember-auth: login: " << t.error() << " (retry in "
                 << backoff.count() << " s)\n";
     } else {
@@ -94,7 +100,9 @@ int main(int argc, char** argv) {
       break;
     }
     Sleep(backoff);
-    backoff = std::min(backoff * 2, std::chrono::seconds{300});
+    if (fleet.ClaimState() != FleetClient::Claim::kUnclaimed) {
+      backoff = std::min(backoff * 2, std::chrono::seconds{300});
+    }
   }
   while (!g_stop) Sleep(std::chrono::seconds{3600});
   std::cerr << "aember-auth: stopping\n";

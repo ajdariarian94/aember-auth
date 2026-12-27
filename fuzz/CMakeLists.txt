@@ -24,7 +24,7 @@ find_package(nlohmann_json 3 REQUIRED)
 
 set(SRC ${CMAKE_CURRENT_SOURCE_DIR}/../src)
 add_library(aember-auth-lib STATIC ${SRC}/base64.cpp ${SRC}/device-key.cpp
-                                   ${SRC}/http.cpp ${SRC}/fleet-client.cpp
+                                   ${SRC}/http.cpp ${SRC}/fleet-client.cpp ${SRC}/claim-code.cpp
                                    ${SRC}/server.cpp ${AEMBER_AUTH_TLS_SOURCE})
 target_include_directories(aember-auth-lib
                            PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/../include)

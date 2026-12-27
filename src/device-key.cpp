@@ -1,6 +1,3 @@
-#include <aember-auth/base64.h>
-#include <aember-auth/device-key.h>
-
 #include <cerrno>
 #include <filesystem>
 #include <format>
@@ -12,9 +9,13 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <aember-auth/base64.h>
+#include <aember-auth/device-key.h>
+
 extern "C" {
-#include <monocypher-ed25519.h>
 #include <monocypher.h>
+
+#include <monocypher-ed25519.h>
 }
 
 // Ed25519 (RFC 8032) is Monocypher's (third_party/monocypher, BSD-2-Clause):
@@ -69,7 +70,8 @@ std::expected<DeviceKey, std::string> DeviceKey::LoadOrCreate(
     }
     std::copy(seed->begin(), seed->end(), k.seed_.begin());
   } else {
-    if (!RandomBytes(k.seed_)) return std::unexpected("random generator failed");
+    if (!RandomBytes(k.seed_))
+      return std::unexpected("random generator failed");
 
     std::error_code ec;
     const auto dir = std::filesystem::path{path}.parent_path();
@@ -97,16 +99,16 @@ DeviceKey::Signature DeviceKey::Sign(
     std::span<const std::uint8_t> message) const {
   Signature sig{};
   const Ed25519 key{seed_};
-  crypto_ed25519_sign(sig.data(), key.secret.data(), message.data(),
-                      message.size());
+  crypto_ed25519_sign(
+      sig.data(), key.secret.data(), message.data(), message.size());
   return sig;
 }
 
 bool DeviceKey::Verify(const PublicKey& key,
                        std::span<const std::uint8_t> message,
                        const Signature& signature) {
-  return crypto_ed25519_check(signature.data(), key.data(), message.data(),
-                              message.size()) == 0;
+  return crypto_ed25519_check(
+             signature.data(), key.data(), message.data(), message.size()) == 0;
 }
 
 }  // namespace aember::auth

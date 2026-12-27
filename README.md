@@ -6,7 +6,9 @@ The identity of an [aember](https://github.com/ajdariarian94/aember) device
 small container (~2.7 MB).
 
 - On its first start it makes an Ed25519 device key that never leaves the
-  container, and enrolls once with a join token from the fleet admin.
+  container, and enrolls once: with a join token from the fleet admin, or
+  without one, and then it waits until an admin claims it by the code it
+  shows (`XXXX-XXXX`, from its key: `aember-fleet claim <code>`).
 - It logs in by signing a server challenge and keeps a short-lived token.
 - Other services reach the fleet server through its socket
   `/run/aember-auth/auth.sock` (one JSON line per connection) and never see
@@ -23,10 +25,15 @@ fleet's CA certificate (`etc/aember/auth/ca.pem`, the fleet's
 {
   "server": "https://fleet.example:8443",
   "ca": "/etc/aember-auth/ca.pem",
-  "join_token": "<from `aember-fleet join-token`>",
   "name": "kitchen-display"
 }
 ```
+
+Without `join_token` (the usual case: the server is in the image, every
+device the same) the device enrolls unclaimed and asks every 15 s until an
+admin claims it; its claim code is in the socket's status (an app such as
+aember-clock shows it). `"join_token": "<from aember-fleet join-token>"`
+enrolls it straight into the token's group (factory batches).
 
 ## Build
 

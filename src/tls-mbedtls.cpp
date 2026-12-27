@@ -9,8 +9,9 @@
 #include <mbedtls/error.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/version.h>
-#include <mbedtls/x509_crt.h>
 #include <sys/socket.h>
+
+#include <mbedtls/x509_crt.h>
 #if MBEDTLS_VERSION_MAJOR >= 3
 #include <psa/crypto.h>
 #endif
@@ -72,15 +73,19 @@ class MbedTlsStream : public TlsStream {
   std::expected<void, std::string> Handshake(const std::string& host,
                                              const std::string& ca_file) {
     static constexpr unsigned char kPersonal[] = "aember-auth";
-    int rc = mbedtls_ctr_drbg_seed(&drbg_, mbedtls_entropy_func, &entropy_,
-                                   kPersonal, sizeof(kPersonal) - 1);
+    int rc = mbedtls_ctr_drbg_seed(&drbg_,
+                                   mbedtls_entropy_func,
+                                   &entropy_,
+                                   kPersonal,
+                                   sizeof(kPersonal) - 1);
     if (rc != 0) return Fail("random generator", rc);
     rc = mbedtls_x509_crt_parse_file(&ca_, ca_file.c_str());
     if (rc != 0) {
       return std::unexpected(
           std::format("cannot load CA {}: {}", ca_file, ErrorText(rc)));
     }
-    rc = mbedtls_ssl_config_defaults(&conf_, MBEDTLS_SSL_IS_CLIENT,
+    rc = mbedtls_ssl_config_defaults(&conf_,
+                                     MBEDTLS_SSL_IS_CLIENT,
                                      MBEDTLS_SSL_TRANSPORT_STREAM,
                                      MBEDTLS_SSL_PRESET_DEFAULT);
     if (rc != 0) return Fail("TLS setup", rc);
@@ -105,15 +110,16 @@ class MbedTlsStream : public TlsStream {
         why = info;
         while (!why.empty() && why.back() == '\n') why.pop_back();
       }
-      return std::unexpected(std::format("TLS handshake with {}: {}", host, why));
+      return std::unexpected(
+          std::format("TLS handshake with {}: {}", host, why));
     }
     return {};
   }
 
   ssize_t Read(char* buf, std::size_t n) override {
     for (;;) {
-      const int r = mbedtls_ssl_read(
-          &ssl_, reinterpret_cast<unsigned char*>(buf), n);
+      const int r =
+          mbedtls_ssl_read(&ssl_, reinterpret_cast<unsigned char*>(buf), n);
       if (r > 0) return r;
       if (r == 0 || r == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY) return 0;
       if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) {
@@ -129,9 +135,10 @@ class MbedTlsStream : public TlsStream {
 
   bool WriteAll(std::string_view data) override {
     while (!data.empty()) {
-      const int r = mbedtls_ssl_write(
-          &ssl_, reinterpret_cast<const unsigned char*>(data.data()),
-          data.size());
+      const int r =
+          mbedtls_ssl_write(&ssl_,
+                            reinterpret_cast<const unsigned char*>(data.data()),
+                            data.size());
       if (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE) {
         continue;
       }
@@ -172,6 +179,8 @@ std::expected<std::unique_ptr<TlsStream>, std::string> TlsConnect(
   return stream;
 }
 
-std::string TlsBackend() { return "mbedTLS " MBEDTLS_VERSION_STRING; }
+std::string TlsBackend() {
+  return "mbedTLS " MBEDTLS_VERSION_STRING;
+}
 
 }  // namespace aember::auth

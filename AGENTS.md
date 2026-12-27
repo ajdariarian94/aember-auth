@@ -33,7 +33,8 @@ tools/aember-build-helper  submodule: packs the container
 
 ```
 {"op": "status"}
-  -> {"ok": true, "enrolled": true, "device_id": "...", "server": "..."}
+  -> {"ok": true, "enrolled": true, "claimed": true|false|null,
+      "claim_code": "XXXX-XXXX", "device_id": "...", "server": "..."}
 {"op": "request", "method": "GET", "path": "/api/v1/device/desired"}
   -> {"ok": true, "status": 200, "content_type": "application/json"}
      then the response body until the connection closes
@@ -58,6 +59,9 @@ host at 10.0.2.2). The container binds `/etc/aember/auth` (read-only),
   only forwards requests. Keep it that way.
 - The socket forwards only `/api/v1/device/` paths (no `..`): a local
   client gets the device's rights, not enrollment.
+- The claim code (`claim-code.h`: base32 of the first 40 bits of
+  SHA-256("aember-claim-v1\n" + public key)) is computed on both sides:
+  aember-fleet's `security.claim_code` has the same test vector.
 - The challenge message `aember-auth-v1\n<device_id>\n<nonce>` and the API
   paths are an interface with aember-fleet's server
   (`server/aember_fleet/security.py`, `app.py`): change both together.
