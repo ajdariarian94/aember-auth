@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(aember-auth VERSION 0.1.0 LANGUAGES C CXX)
+project(aember-auth VERSION 0.1.1 LANGUAGES C CXX)
 
 # Cross builds: the aember-resources SDK's toolchain (`aember build -a <arch>`
 # passes OEToolchainConfig.cmake); the unit tests also build with the x64 SDK
